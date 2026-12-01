@@ -30,18 +30,41 @@ async function latestTag(): Promise<string> {
   return tag;
 }
 
-// GitHub records each release asset's SHA-256 as `digest`. The REST API is rate-limited,
-// so it is asked only when a new release is downloaded.
+// GitHub records each release asset's SHA-256 as `digest`. Asked only when a new release is downloaded.
 async function assetDigest(tag: string, name: string): Promise<string> {
+  try {
+    return await apiDigest(tag, name);
+  } catch (e) {
+    // The unauthenticated REST API allows 60 requests an hour per IP, which a shared IP
+    // (CI runners, office NAT) can use up. The release page shows the same digest without that limit.
+    // shortcut: scrapes GitHub's HTML, which can change; drop it if the API ever needs no rate limit.
+    return await pageDigest(tag, name).catch(() => Promise.reject(e));
+  }
+}
+
+async function apiDigest(tag: string, name: string): Promise<string> {
+  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
   const res = await fetch(`${RELEASES_API}/tags/${tag}`, {
-    headers: { accept: "application/vnd.github+json" },
+    headers: { accept: "application/vnd.github+json", ...(token && { authorization: `Bearer ${token}` }) },
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`release ${tag}: HTTP ${res.status}`);
   const { assets } = (await res.json()) as { assets: { name: string; digest?: string | null }[] };
-  const digest = assets.find((a) => a.name === name)?.digest?.match(/^sha256:([0-9a-f]{64})$/)?.[1];
-  if (!digest) throw new Error(`${name}: no SHA-256 digest in release ${tag}`);
-  return digest;
+  return sha256Of(assets.find((a) => a.name === name)?.digest, tag, name);
+}
+
+async function pageDigest(tag: string, name: string): Promise<string> {
+  const res = await fetch(`${RELEASES}/expanded_assets/${tag}`, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`release ${tag} page: HTTP ${res.status}`);
+  const html = await res.text();
+  const at = html.indexOf(`digest for ${name}"`);
+  return sha256Of(at < 0 ? undefined : html.slice(at).match(/value="(sha256:[0-9a-f]{64})"/)?.[1], tag, name);
+}
+
+function sha256Of(digest: string | null | undefined, tag: string, name: string): string {
+  const hex = digest?.match(/^sha256:([0-9a-f]{64})$/)?.[1];
+  if (!hex) throw new Error(`${name}: no SHA-256 digest in release ${tag}`);
+  return hex;
 }
 
 async function download(url: string): Promise<Buffer> {

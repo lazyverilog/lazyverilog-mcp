@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 const RELEASES = "https://github.com/lazyverilog/LazyVerilog/releases";
+const RELEASES_API = "https://api.github.com/repos/lazyverilog/LazyVerilog/releases";
 
 // Static Linux builds need no system libraries.
 const ASSET_SUFFIX: Record<string, string> = {
@@ -27,6 +28,20 @@ async function latestTag(): Promise<string> {
   const tag = res.headers.get("location")?.match(/\/tag\/([^/]+)$/)?.[1];
   if (!tag) throw new Error(`no latest release (HTTP ${res.status})`);
   return tag;
+}
+
+// GitHub records each release asset's SHA-256 as `digest`. The REST API is rate-limited,
+// so it is asked only when a new release is downloaded.
+async function assetDigest(tag: string, name: string): Promise<string> {
+  const res = await fetch(`${RELEASES_API}/tags/${tag}`, {
+    headers: { accept: "application/vnd.github+json" },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`release ${tag}: HTTP ${res.status}`);
+  const { assets } = (await res.json()) as { assets: { name: string; digest?: string | null }[] };
+  const digest = assets.find((a) => a.name === name)?.digest?.match(/^sha256:([0-9a-f]{64})$/)?.[1];
+  if (!digest) throw new Error(`${name}: no SHA-256 digest in release ${tag}`);
+  return digest;
 }
 
 async function download(url: string): Promise<Buffer> {
@@ -57,8 +72,8 @@ export async function latestBinary(): Promise<string | undefined> {
 
   process.stderr.write(`[lazyverilog-mcp] downloading ${name}\n`);
   const url = `${RELEASES}/download/${tag}/${name}`;
-  const [bin, sum] = await Promise.all([download(url), download(`${url}.sha256`)]);
-  if (createHash("sha256").update(bin).digest("hex") !== sum.toString("utf8").trim().split(/\s+/)[0])
+  const [bin, sum] = await Promise.all([download(url), assetDigest(tag, name)]);
+  if (createHash("sha256").update(bin).digest("hex") !== sum)
     throw new Error(`${name}: checksum mismatch`);
   mkdirSync(dir, { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;

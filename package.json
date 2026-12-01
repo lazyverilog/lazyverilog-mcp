@@ -25,6 +25,7 @@
     "@types/node": "^24",
     "diff": "^9.0.0",
     "esbuild": "^0.28.2",
+    "lazyverilog-lsp": "^0.1.0",
     "typescript": "^5.9",
     "zod": "^4.0"
   },

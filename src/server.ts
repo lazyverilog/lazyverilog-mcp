@@ -10,7 +10,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { FILE_HEADERS_ONLY, createTwoFilesPatch, diffLines } from "diff";
 import { z } from "zod";
 import pkg from "../package.json" with { type: "json" };
-import { latestBinary } from "./install.ts";
+import { latestBinary } from "lazyverilog-lsp";
 import { LspClient, applyTextEdits, pathKey, uriToPath, workspaceEditByPath, type Position, type WorkspaceEdit } from "./lsp.ts";
 
 const SYMBOL_KINDS: Record<number, string> = {

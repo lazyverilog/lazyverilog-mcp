@@ -145,6 +145,8 @@ On first use, lazyverilog-mcp downloads the
 `lazyverilog-lsp` for your platform, checks its SHA-256, and caches it in `~/.cache/lazyverilog-mcp`
 (`%LOCALAPPDATA%\lazyverilog-mcp` on Windows). Each new session checks for a newer release, so you
 always run the latest server. Offline, it uses the newest cached copy, then `lazyverilog-lsp` on `PATH`.
+The download is done by the [`lazyverilog-lsp`](https://github.com/lazyverilog/lazyverilog-npm) npm
+package, which shares this cache.
 
 To use a specific binary instead (a pinned version or your own build), set `LAZYVERILOG_LSP` to its
 full path in the agent configuration below.
